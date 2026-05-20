@@ -1,32 +1,54 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, OnInit, Output } from '@angular/core';
+import {
+  Component,
+  EventEmitter,
+  Input,
+  Output,
+  OnInit,
+  OnChanges,
+  SimpleChanges
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 
-import { AuthService } from '../../services/auth.service';
 import { CarrinhoService } from '../../services/carrinho.service';
 
-type ModalTipo = 'login' | 'register' | 'cart' | null;
+type ModalTipo =
+  | 'login'
+  | 'register'
+  | 'cart'
+  | 'profileWelcome'
+  | 'profileEdit'
+  | null;
 
 @Component({
   selector: 'app-modals',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterModule
+  ],
   templateUrl: './modals.component.html',
-  styleUrls: ['./modals.component.css']
+  styleUrls: ['./modals.component.scss']
 })
-export class ModalsComponent implements OnInit {
-
+export class ModalsComponent implements OnInit, OnChanges {
   @Input() modalAberto: ModalTipo = null;
   @Output() closeModal = new EventEmitter<void>();
 
   carregando = false;
 
   erroLogin = '';
-  erroRegister = '';
-
   sucessoLogin = '';
+
+  erroRegister = '';
   sucessoRegister = '';
+
+  mensagemPerfil = '';
+  tipoMensagemPerfil = '';
+
+  itensCarrinho: any[] = [];
+  totalCart = 0;
 
   loginData = {
     email: '',
@@ -46,196 +68,201 @@ export class ModalsComponent implements OnInit {
     senha: ''
   };
 
-  itensCarrinho: any[] = [];
+  profileData = {
+    nome: '',
+    sobrenome: '',
+    dia: '',
+    mes: '',
+    ano: '',
+    sexo: '',
+    cpf: '',
+    telefone: '',
+    email: '',
+    senha: ''
+  };
 
-  constructor(
-    private auth: AuthService,
-    public carrinho: CarrinhoService
-  ) {}
+  constructor(private carrinho: CarrinhoService) {}
 
   ngOnInit(): void {
-
-    this.carrinho.itens.subscribe(itens => {
-
+    this.carrinho.itens.subscribe((itens) => {
       this.itensCarrinho = itens;
+      this.calcularTotal();
     });
   }
 
-  get totalCart(): number {
-
-    return this.carrinho.total;
-  }
-
-  formatPrice(value: number): string {
-
-    return 'R$' + value.toFixed(2).replace('.', ',');
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['modalAberto'] && this.modalAberto === 'cart') {
+      this.carrinho.carregarCarrinho();
+    }
   }
 
   abrirLogin(): void {
+    const usuario = localStorage.getItem('usuarioLogado');
+    const token = localStorage.getItem('token');
+    const user = localStorage.getItem('user');
 
-    this.modalAberto = 'login';
+    if (usuario === 'true' || token || user) {
+      this.modalAberto = 'profileWelcome';
+    } else {
+      this.modalAberto = 'login';
+    }
   }
 
   abrirRegister(): void {
-
     this.modalAberto = 'register';
   }
 
   abrirCart(): void {
-
     this.modalAberto = 'cart';
+    this.carrinho.carregarCarrinho();
+  }
+
+  abrirProfileWelcome(): void {
+    this.modalAberto = 'profileWelcome';
+  }
+
+  abrirProfileEdit(): void {
+    this.modalAberto = 'profileEdit';
   }
 
   fechar(): void {
-
+    this.modalAberto = null;
     this.closeModal.emit();
   }
 
-  removerItem(itemId: number): void {
-
-    this.carrinho.removerItem(itemId);
-  }
-aumentarQtd(item: any): void {
-
-  item.quantidade++;
-
- 
-}
-
-diminuirQtd(item: any): void {
-
-  if (item.quantidade > 1) {
-
-    item.quantidade--;
-
-  
-  }
-}
-
-
-  irParaCheckout(): void {
-
-    localStorage.setItem(
-      'checkoutData',
-      JSON.stringify(this.itensCarrinho)
-    );
-  }
-
   submitLogin(): void {
-
-    const { email, senha } = this.loginData;
-
+    this.carregando = true;
     this.erroLogin = '';
     this.sucessoLogin = '';
 
-    if (!email.trim() || !senha.trim()) {
+    setTimeout(() => {
+      this.carregando = false;
 
-      this.erroLogin = 'Preencha todos os campos.';
-      return;
-    }
+      localStorage.setItem('usuarioLogado', 'true');
 
-    this.carregando = true;
+      localStorage.setItem(
+        'user',
+        JSON.stringify({
+          email: this.loginData.email
+        })
+      );
 
-    this.auth.login(email, senha).subscribe({
+      this.sucessoLogin = 'Login realizado com sucesso!';
 
-      next: () => {
-
-        this.carregando = false;
-
-        this.sucessoLogin = 'Login realizado com sucesso!';
-
-        this.carrinho.carregarCarrinho();
-
-        setTimeout(() => {
-
-          this.fechar();
-
-        }, 1500);
-      },
-
-      error: (err) => {
-
-        this.carregando = false;
-
-        this.erroLogin =
-          err.error?.erro ||
-          'E-mail ou senha incorretos.';
-      }
-    });
+      setTimeout(() => {
+        this.modalAberto = 'profileWelcome';
+        this.sucessoLogin = '';
+      }, 1000);
+    }, 1200);
   }
 
   submitRegister(): void {
-
-    const {
-      nome,
-      sobrenome,
-      dia,
-      mes,
-      ano,
-      sexo,
-      cpf,
-      telefone,
-      email,
-      senha
-    } = this.registerData;
-
+    this.carregando = true;
     this.erroRegister = '';
     this.sucessoRegister = '';
 
-    if (
-      !nome.trim() ||
-      !sobrenome.trim() ||
-      !dia.trim() ||
-      !mes.trim() ||
-      !ano.trim() ||
-      !sexo.trim() ||
-      !cpf.trim() ||
-      !telefone.trim() ||
-      !email.trim() ||
-      !senha.trim()
-    ) {
+    setTimeout(() => {
+      this.carregando = false;
+      this.sucessoRegister = 'Conta criada com sucesso!';
 
-      this.erroRegister = 'Preencha todos os campos.';
-      return;
-    }
+      setTimeout(() => {
+        this.modalAberto = 'login';
+      }, 1500);
+    }, 1200);
+  }
 
-    const dataNascimento =
-      `${ano}-${mes.padStart(2, '0')}-${dia.padStart(2, '0')}`;
-
+  salvarPerfil(): void {
     this.carregando = true;
 
-    this.auth.register(
-      nome,
-      sobrenome,
-      email,
-      senha,
-      cpf,
-      telefone,
-      sexo,
-      dataNascimento
-    ).subscribe({
+    setTimeout(() => {
+      this.carregando = false;
+      this.tipoMensagemPerfil = 'sucesso';
+      this.mensagemPerfil = 'Informações atualizadas com sucesso!';
+    }, 1200);
+  }
 
-      next: () => {
+  cancelarEdicaoPerfil(): void {
+    this.modalAberto = 'profileWelcome';
+  }
 
-        this.carregando = false;
+  sairPerfil(): void {
+    localStorage.removeItem('usuarioLogado');
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
 
-        this.sucessoRegister = 'Conta criada com sucesso!';
+    this.modalAberto = null;
+    this.closeModal.emit();
+  }
 
-        setTimeout(() => {
+  carregarDadosPerfil(): void {
+    const user = localStorage.getItem('user');
 
-          this.modalAberto = 'login';
+    if (user) {
+      const usuario = JSON.parse(user);
+      this.profileData.email = usuario.email || '';
+    }
+  }
 
-        }, 1500);
-      },
+  apenasNumeros(
+    campo: 'dia' | 'mes' | 'ano',
+    valor: string
+  ): void {
+    this.profileData[campo] = valor.replace(/\D/g, '');
+  }
 
-      error: (err) => {
+  formatarCpf(valor: string): void {
+    valor = valor.replace(/\D/g, '');
 
-        this.carregando = false;
+    valor = valor.replace(/(\d{3})(\d)/, '$1.$2');
+    valor = valor.replace(/(\d{3})(\d)/, '$1.$2');
+    valor = valor.replace(/(\d{3})(\d{1,2})$/, '$1-$2');
 
-        this.erroRegister =
-          err.error?.erro ||
-          'Erro ao criar conta. Tente novamente.';
-      }
+    this.profileData.cpf = valor;
+  }
+
+  formatarTelefone(valor: string): void {
+    valor = valor.replace(/\D/g, '');
+
+    valor = valor.replace(/^(\d{2})(\d)/g, '($1) $2');
+    valor = valor.replace(/(\d)(\d{4})$/, '$1-$2');
+
+    this.profileData.telefone = valor;
+  }
+
+  removerItem(id: number): void {
+    this.itensCarrinho = this.itensCarrinho.filter(
+      item => item.id !== id
+    );
+
+    this.calcularTotal();
+  }
+
+  aumentarQtd(item: any): void {
+    item.quantidade++;
+    this.calcularTotal();
+  }
+
+  diminuirQtd(item: any): void {
+    if (item.quantidade > 1) {
+      item.quantidade--;
+      this.calcularTotal();
+    }
+  }
+
+  calcularTotal(): void {
+    this.totalCart = this.itensCarrinho.reduce((acc, item) => {
+      return acc + Number(item.produto?.preco || 0) * Number(item.quantidade || 1);
+    }, 0);
+  }
+
+  formatPrice(valor: number): string {
+    return valor?.toLocaleString('pt-BR', {
+      style: 'currency',
+      currency: 'BRL'
     });
+  }
+
+  irParaCheckout(): void {
+    this.fechar();
   }
 }
